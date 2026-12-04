@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { emailField, optionalText, requiredText } from "./validation.js";
 
-function firstError(schema: z.ZodTypeAny, value: unknown): string | null {
+function firstError(schema: z.ZodType, value: unknown): string | null {
   const result = schema.safeParse(value);
   return result.success ? null : result.error.issues[0].message;
 }
@@ -24,6 +24,15 @@ describe("text fields", () => {
   it("trims emails before checking them", () => {
     expect(emailField.parse(" ana@example.com ")).toBe("ana@example.com");
     expect(firstError(emailField, "ana@")).toBe("Enter a valid email address");
+  });
+
+  it("accepts and rejects the same addresses as before Zod 4", () => {
+    for (const ok of ["ana.cruz+kaban@example.com.ph", "ana_cruz@sub.example.ph", "o'brien@example.com"]) {
+      expect(firstError(emailField, ok)).toBeNull();
+    }
+    for (const bad of ["ana@localhost", "ana..cruz@example.com", "ana@192.168.1.1", "ana @example.com"]) {
+      expect(firstError(emailField, bad)).toBe("Enter a valid email address");
+    }
   });
 });
 
