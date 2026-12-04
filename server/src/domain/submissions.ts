@@ -115,6 +115,17 @@ export function contributionApprovalError(
     : `${name} has only ${formatPeso(left)} left to pay this round, so this can't be approved. Deny it instead.`;
 }
 
+/**
+ * R-DEC-48: why a payment part for a round that hasn't closed can't be approved while the slot owes, or null.
+ * `owed` is what the slot owes once this payment's own debt part is applied. Payments go to the debt first
+ * (R-DEC-42) and paying ahead needs the debt covered (R-DEC-31); this keeps that true when a pending debt
+ * payment that let the payment skip the debt is later withdrawn or denied.
+ */
+export function debtFirstApprovalError(name: string, owed: Centavos): string | null {
+  if (owed <= 0) return null;
+  return `${name} owes ${formatPeso(owed)}, and payments go to the debt first, so this can't be approved. Deny it so they can send it again.`;
+}
+
 /** R-DEC-29: the room a pending correction holds: its increase. A decrease frees nothing until approved. */
 export function correctionIncrease(previous: Centavos, proposed: Centavos): Centavos {
   return Math.max(0, proposed - previous);
