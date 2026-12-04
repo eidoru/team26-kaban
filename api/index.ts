@@ -1,6 +1,7 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
+// Node's own types: @vercel/node was only used for these and pins vulnerable undici/tar/path-to-regexp.
+import type { IncomingMessage, ServerResponse } from "node:http";
 
-type ExpressHandler = (req: VercelRequest, res: VercelResponse) => unknown;
+type ExpressHandler = (req: IncomingMessage, res: ServerResponse) => unknown;
 
 let app: ExpressHandler | null = null;
 
@@ -14,7 +15,7 @@ async function loadApp(): Promise<ExpressHandler> {
   return app;
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
   const expressApp = await loadApp();
   return expressApp(req, res);
 }

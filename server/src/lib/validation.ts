@@ -14,6 +14,6 @@ export function optionalText(label: string, max: number) {
   return z.string().trim().max(max, `${label} must be ${max} characters or fewer`);
 }
 
-export const emailField = z.string().trim().email("Enter a valid email address");
+export const emailField = z.string().trim().pipe(z.email("Enter a valid email address"));
 
 export const newPasswordField = z.string().min(8, "Password must be at least 8 characters");

@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
-import { ZodSchema } from "zod";
+import { z } from "zod";
 
-export function validateBody<T>(schema: ZodSchema<T>) {
+export function validateBody<T>(schema: z.ZodType<T>) {
   return (req: Request, res: Response, next: NextFunction) => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
@@ -9,7 +9,7 @@ export function validateBody<T>(schema: ZodSchema<T>) {
       // user-facing fields carry readable messages. Per-field details stay for API callers.
       res.status(400).json({
         error: result.error.issues[0]?.message ?? "Validation failed",
-        details: result.error.flatten().fieldErrors,
+        details: z.flattenError(result.error).fieldErrors,
       });
       return;
     }
