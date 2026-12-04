@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pesos, type Centavos } from "./money.js";
 import {
   contributionApprovalError,
+  debtFirstApprovalError,
   correctionIncrease,
   disputeAmountError,
   contributionAmountError,
@@ -324,5 +325,17 @@ describe("R-DEC-37 proof is required", () => {
 
   it("accepts one with a proof photo", () => {
     expect(proofError(true)).toBeNull();
+  });
+});
+
+describe("R-DEC-48: approving a payment for a round while the slot owes", () => {
+  it("allows it once the debt is paid, including by the payment's own debt part", () => {
+    expect(debtFirstApprovalError("Ana", 0)).toBeNull();
+  });
+
+  it("refuses it while anything is still owed", () => {
+    expect(debtFirstApprovalError("Ana", pesos(1_012.5))).toBe(
+      "Ana owes ₱1,012.50, and payments go to the debt first, so this can't be approved. Deny it so they can send it again.",
+    );
   });
 });

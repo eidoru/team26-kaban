@@ -6,6 +6,7 @@ import { can } from "../domain/lifecycle.js";
 import { formatPeso } from "../domain/money.js";
 import {
   contributionApprovalError,
+  debtFirstApprovalError,
   contributionAmountError,
   contributionRooms,
   correctionIncrease,
@@ -267,6 +268,20 @@ export async function reviewSubmission(
         },
       });
       if (earlier) throw conflict(`Review ${name}'s earlier submission first.`, "REVIEW_IN_ORDER");
+      // R-DEC-48: a payment for a round waits for the slot's earlier debt payments too, since those decide
+      // whether the slot still owes when it's approved.
+      if (part.type === "CONTRIBUTION" && part.round && part.round.status !== "CLOSED") {
+        const earlierDebtPayment = await tx.submission.findFirst({
+          where: {
+            slotId: part.slotId,
+            roundId: null,
+            status: "PENDING",
+            submittedAt: { lt: part.submittedAt },
+            ...(batchId ? { OR: [{ batchId: null }, { batchId: { not: batchId } }] } : {}),
+          },
+        });
+        if (earlierDebtPayment) throw conflict(`Review ${name}'s earlier debt payment first.`, "REVIEW_IN_ORDER");
+      }
     }
 
     const amount = parts.reduce((total, p) => total + Number(p.amount), 0);
@@ -298,6 +313,10 @@ export async function reviewSubmission(
           repaid.remaining = paid.remaining;
           repaid.any = true;
         } else if (part.type === "CONTRIBUTION" && part.roundId) {
+          // R-DEC-48: debt first. Parts run in order, so the payment's own debt part is already applied.
+          const slot = await tx.slot.findUniqueOrThrow({ where: { id: part.slotId } });
+          const unpaid = debtFirstApprovalError(name, outstanding(debtOf(slot)));
+          if (unpaid) throw conflict(unpaid, "DEBT_FIRST");
           // R-DEC-29: an earlier approval or a problem-report increase may have filled the period.
           const { approved } = await periodTotals(tx, part.slotId, part.roundId);
           const error = contributionApprovalError(name, partAmount, approved, Number(group.contribution));
