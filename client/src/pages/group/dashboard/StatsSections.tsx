@@ -249,11 +249,30 @@ const OUTCOMES = [
 
 const OUTCOME = Object.fromEntries(OUTCOMES.map((o) => [o.key, o])) as Record<RoundOutcome, (typeof OUTCOMES)[number]>;
 
+/** Past this many rounds, the number row shows only some numbers so they don't run together. */
+const ALL_ROUND_LABELS_UP_TO = 15;
+
+/**
+ * Which round numbers to print over the bars: all of them for a short cycle; otherwise the first, every
+ * fifth, the last and the open round, skipping any that would sit right next to one already shown.
+ */
+function roundLabels(rounds: number[], open?: number) {
+  if (rounds.length <= ALL_ROUND_LABELS_UP_TO) return new Set(rounds);
+  const shown = new Set(rounds.filter((n) => n === 1 || n % 5 === 0));
+  for (const n of [rounds.length, open]) {
+    if (n && !shown.has(n - 1) && !shown.has(n + 1)) shown.add(n);
+  }
+  return shown;
+}
+
 /**
  * Each member's rounds in order, one segment per round: paid in full, partly or missed once closed;
  * open and upcoming rounds in gray. Counts are always written out.
  */
 function Reliability({ stats }: { stats: GroupStats }) {
+  const rounds = stats.reliability[0]?.rounds.map((r) => r.round) ?? [];
+  const open = stats.openRound?.number;
+  const labels = roundLabels(rounds, open);
   return (
     <div className="rounded-3xl border border-ink-200 bg-white p-5">
       <p className="text-sm font-bold text-ink-900">Each member's rounds</p>
@@ -265,7 +284,15 @@ function Reliability({ stats }: { stats: GroupStats }) {
           </li>
         ))}
       </ul>
-      <ul className="mt-3 space-y-3">
+      {/* One row of round numbers, lined up with every bar's segments. */}
+      <div className="mt-3 flex gap-[2px] text-xs tabular-nums text-ink-500" aria-hidden>
+        {rounds.map((n) => (
+          <span key={n} className={`flex-1 text-center ${n === open ? "font-bold text-ink-900" : ""}`}>
+            {labels.has(n) ? n : ""}
+          </span>
+        ))}
+      </div>
+      <ul className="mt-1 space-y-3">
         {stats.reliability.map((m) => (
           <li key={m.slotId}>
             <div className="flex items-baseline justify-between gap-2 text-sm">
