@@ -1,5 +1,6 @@
 import type { AmountMode } from "@domain/amounts";
 import type { DebtOwed } from "@domain/debt";
+import type { RoundOutcome } from "@domain/health";
 import type { Frequency } from "@domain/schedule";
 import type { SetupErrors, SetupInput } from "@domain/setup";
 
@@ -318,7 +319,15 @@ export interface GroupStats {
     expected: number;
     rate: number;
   }[];
-  reliability: { slotId: string; name: string; onTime: number; partial: number; missed: number }[];
+  /** Per member: every round in order (open and upcoming are NOT_YET), and the closed-round counts. */
+  reliability: {
+    slotId: string;
+    name: string;
+    onTime: number;
+    partial: number;
+    missed: number;
+    rounds: { round: number; outcome: RoundOutcome }[];
+  }[];
   myTurn: {
     round: number;
     payoutDate: string;

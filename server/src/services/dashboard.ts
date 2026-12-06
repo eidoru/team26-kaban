@@ -1,5 +1,5 @@
 import { REMINDER_DAYS_BEFORE } from "../domain/constants.js";
-import { roundHealth } from "../domain/health.js";
+import { roundHealth, roundOutcome } from "../domain/health.js";
 import { outstanding } from "../domain/debt.js";
 import { processPayout } from "../domain/payout.js";
 import { daysBetween } from "../domain/schedule.js";
@@ -51,7 +51,8 @@ async function projectedPayouts(groupId: string) {
 /**
  * §15.1 for one paluwagan: the open round's health and projected payout, the money overview, the
  * collection rate per closed round (and, still to close, the open round so far and later rounds
- * paid ahead, R-DEC-31), and each member's reliability (on time, partial, missed).
+ * paid ahead, R-DEC-31), and each member's reliability: every round's
+ * outcome in order, and the counts of rounds paid in full, partly or missed.
  * Also the viewer's own projected payout (§15.3). Everyone sees it (R-DEC-06).
  */
 export async function groupStats(groupId: string, viewerUserId: string) {
@@ -113,14 +114,23 @@ export async function groupStats(groupId: string, viewerUserId: string) {
     ...closed.map((r) => bar(r, r.results.reduce((total, x) => total + Math.min(Number(x.approved), Number(x.due)), 0))),
     ...laterBars.filter((b, i) => b.status === "OPEN" || i <= lastPaidAhead),
   ];
+  // Every round in order, one outcome each; open and upcoming rounds stay NOT_YET.
   const reliability = group.slots.map((slot) => {
-    const results = closed.flatMap((r) => r.results.filter((x) => x.slotId === slot.id));
+    const rounds = group.rounds.map((r) => {
+      const result = r.results.find((x) => x.slotId === slot.id);
+      return {
+        round: r.number,
+        outcome: roundOutcome(r.status, result && { approved: Number(result.approved), due: Number(result.due) }),
+      };
+    });
+    const count = (outcome: string) => rounds.filter((r) => r.outcome === outcome).length;
     return {
       slotId: slot.id,
       name: slotName(slot),
-      onTime: results.filter((x) => x.approved >= x.due).length,
-      partial: results.filter((x) => x.approved > 0n && x.approved < x.due).length,
-      missed: results.filter((x) => x.approved === 0n).length,
+      onTime: count("FULL"),
+      partial: count("PARTIAL"),
+      missed: count("MISSED"),
+      rounds,
     };
   });
   const unpaidRounds = group.rounds.filter((r) => !r.payout || r.payout.status === "AWAITING_HANDOVER").length;
