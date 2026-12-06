@@ -1,4 +1,5 @@
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
+import type { RoundOutcome } from "@domain/health";
 import type { GroupDetail, GroupStats, Health } from "../../../api/client";
 import { dueHint, formatShortDate } from "../../../lib/dates";
 import { formatPeso } from "../../../lib/money";
@@ -239,46 +240,53 @@ export function Trends({ stats }: { stats: GroupStats }) {
   );
 }
 
-const RELIABILITY = [
-  { key: "onTime", label: "Paid in full", color: "bg-brand-600" },
-  { key: "partial", label: "Partly", color: "bg-sun-500" },
-  { key: "missed", label: "Missed", color: "bg-danger-700" },
+const OUTCOMES = [
+  { key: "FULL", label: "Paid in full", color: "bg-brand-600" },
+  { key: "PARTIAL", label: "Partly", color: "bg-sun-500" },
+  { key: "MISSED", label: "Missed", color: "bg-danger-700" },
+  { key: "NOT_YET", label: "Not yet", color: "bg-ink-200" },
 ] as const;
 
-/** Each member's closed rounds: paid in full on time, partly, or missed. Counts are always written out. */
+const OUTCOME = Object.fromEntries(OUTCOMES.map((o) => [o.key, o])) as Record<RoundOutcome, (typeof OUTCOMES)[number]>;
+
+/**
+ * Each member's rounds in order, one segment per round: paid in full, partly or missed once closed;
+ * open and upcoming rounds in gray. Counts are always written out.
+ */
 function Reliability({ stats }: { stats: GroupStats }) {
   return (
     <div className="rounded-3xl border border-ink-200 bg-white p-5">
       <p className="text-sm font-bold text-ink-900">Each member's rounds</p>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-600" aria-label="Legend">
-        {RELIABILITY.map((r) => (
-          <li key={r.key} className="flex items-center gap-1.5">
-            <span className={`h-2.5 w-2.5 rounded-sm ${r.color}`} aria-hidden />
-            {r.label}
+        {OUTCOMES.map((o) => (
+          <li key={o.key} className="flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-sm ${o.color}`} aria-hidden />
+            {o.label}
           </li>
         ))}
       </ul>
       <ul className="mt-3 space-y-3">
-        {stats.reliability.map((m) => {
-          const total = m.onTime + m.partial + m.missed || 1;
-          return (
-            <li key={m.slotId}>
-              <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span className="truncate font-semibold text-ink-900">{m.name}</span>
-                <span className="shrink-0 text-xs text-ink-600 tabular-nums">
-                  {m.onTime} in full
-                  {m.partial > 0 && ` · ${m.partial} partly`}
-                  {m.missed > 0 && ` · ${m.missed} missed`}
-                </span>
-              </div>
-              <div className="mt-1 flex h-2.5 gap-[2px] overflow-hidden rounded-full bg-ink-100" aria-hidden>
-                {RELIABILITY.map((r) =>
-                  m[r.key] > 0 ? <span key={r.key} className={r.color} style={{ width: `${(m[r.key] / total) * 100}%` }} /> : null,
-                )}
-              </div>
-            </li>
-          );
-        })}
+        {stats.reliability.map((m) => (
+          <li key={m.slotId}>
+            <div className="flex items-baseline justify-between gap-2 text-sm">
+              <span className="truncate font-semibold text-ink-900">{m.name}</span>
+              <span className="shrink-0 text-xs text-ink-600 tabular-nums">
+                {m.onTime} in full
+                {m.partial > 0 && ` · ${m.partial} partly`}
+                {m.missed > 0 && ` · ${m.missed} missed`}
+              </span>
+            </div>
+            <div className="mt-1 flex h-2.5 gap-[2px] overflow-hidden rounded-full" aria-hidden>
+              {m.rounds.map((r) => (
+                <span
+                  key={r.round}
+                  className={`flex-1 ${OUTCOME[r.outcome].color}`}
+                  title={`Round ${r.round}: ${OUTCOME[r.outcome].label.toLowerCase()}`}
+                />
+              ))}
+            </div>
+          </li>
+        ))}
       </ul>
     </div>
   );
