@@ -85,3 +85,8 @@ export function formatDayHeading(date: Date): string {
 export function todayInManila(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(now);
 }
+
+/** When someone joined Kaban, in Philippine time: "Oct 2026" (R-DEC-43). */
+export function formatMemberSince(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "Asia/Manila" });
+}

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -15,7 +16,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, type HomeDashboard } from "../api/client";
-import { CompleteSeal } from "../components/CompleteSeal";
 import { KabanChest } from "../components/Illustration";
 import { NotificationIcon } from "../components/NotificationIcon";
 import { dueHint, formatShortDate } from "../lib/dates";
@@ -86,7 +86,7 @@ function badges(g: Group): Badge[] {
       if (!g.openRound) out.push({ icon: Hourglass, text: "Finishing payouts", tone: TONES.due });
       break;
     }
-    // A finished paluwagan wears the check seal by its name instead of a badge; only a debt of yours stays.
+    // A finished paluwagan sits under the Finished heading instead of wearing a badge; only a debt of yours stays.
     case "COMPLETED_WITH_OUTSTANDING_DEBT":
       if (g.owed > 0) out.push({ icon: HandCoins, text: `You owe ${formatPeso(g.owed)}`, tone: TONES.bad });
       break;
@@ -99,6 +99,53 @@ function badges(g: Group): Badge[] {
     );
   }
   return out;
+}
+
+const isFinished = (g: Group) => g.state === "COMPLETED" || g.state === "COMPLETED_WITH_OUTSTANDING_DEBT";
+
+/** One headed list of paluwagans on home. */
+function GroupSection({ id, title, groups, action }: { id: string; title: string; groups: Group[]; action?: ReactNode }) {
+  return (
+    <section aria-labelledby={id}>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <h2 id={id} className={ui.sectionHeading}>
+          {title}
+        </h2>
+        {action}
+      </div>
+      <ul className="space-y-3">
+        {groups.map((g) => {
+          const shown = badges(g);
+          return (
+            <li key={g.id}>
+              <Link
+                to={`/groups/${g.id}`}
+                className="flex items-center gap-4 rounded-3xl border border-ink-200 bg-white p-5 shadow-card transition-colors hover:border-brand-300"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold uppercase tracking-wide text-ink-500">
+                    {formatPeso(g.contribution)} {g.frequencyLabel.toLowerCase()}
+                  </p>
+                  <p className="font-heading mt-0.5 truncate text-lg font-bold text-ink-900">{g.name}</p>
+                  {shown.length > 0 && (
+                    <ul className="mt-2 flex flex-wrap gap-1.5">
+                      {shown.map((b) => (
+                        <li key={b.text} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${b.tone}`}>
+                          <b.icon className="h-3.5 w-3.5" aria-hidden />
+                          {b.text}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <ChevronRight className="h-5 w-5 shrink-0 text-ink-400" aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 /**
@@ -120,6 +167,8 @@ export function HomePage() {
   }
 
   const waiting = waitingItems(data.groups);
+  const running = data.groups.filter((g) => !isFinished(g));
+  const finished = data.groups.filter(isFinished);
   const recent = (notes?.notifications ?? []).slice(0, 5);
   const start = (
     <Link to="/groups/new" className={ui.btnSecondarySm}>
@@ -203,49 +252,11 @@ export function HomePage() {
         </section>
       )}
 
-      <section aria-labelledby="groups-heading">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <h2 id="groups-heading" className={ui.sectionHeading}>
-            Your paluwagans
-          </h2>
-          {start}
-        </div>
-        <ul className="space-y-3">
-          {data.groups.map((g) => {
-            const complete = g.state === "COMPLETED" || g.state === "COMPLETED_WITH_OUTSTANDING_DEBT";
-            const shown = badges(g);
-            return (
-              <li key={g.id}>
-                <Link
-                  to={`/groups/${g.id}`}
-                  className="flex items-center gap-4 rounded-3xl border border-ink-200 bg-white p-5 shadow-card transition-colors hover:border-brand-300"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold uppercase tracking-wide text-ink-500">
-                      {formatPeso(g.contribution)} {g.frequencyLabel.toLowerCase()}
-                    </p>
-                    <p className="font-heading mt-0.5 flex items-center gap-2 text-lg font-bold text-ink-900">
-                      {complete && <CompleteSeal size="sm" />}
-                      <span className="truncate">{g.name}</span>
-                    </p>
-                    {shown.length > 0 && (
-                      <ul className="mt-2 flex flex-wrap gap-1.5">
-                        {shown.map((b) => (
-                          <li key={b.text} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${b.tone}`}>
-                            <b.icon className="h-3.5 w-3.5" aria-hidden />
-                            {b.text}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-ink-400" aria-hidden />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {/* R-DEC-52: running paluwagans under one heading, finished ones under another; the server sends them in order. */}
+      {running.length > 0 && <GroupSection id="running-heading" title="In progress" groups={running} action={start} />}
+      {finished.length > 0 && (
+        <GroupSection id="finished-heading" title="Finished" groups={finished} action={running.length ? undefined : start} />
+      )}
 
       {recent.length > 0 && (
         <section aria-labelledby="recent-heading">

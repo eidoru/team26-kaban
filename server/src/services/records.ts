@@ -85,12 +85,16 @@ export async function completionSummary(groupId: string) {
   return { members, totals };
 }
 
+export type RecordKind = "payment" | "debt" | "payout" | "refund";
+
 /** One line of history. Amounts are centavos; debt deltas are + when debt grows, − when it shrinks. */
 export interface RecordEvent {
   at: Date;
   round: number | null;
   slotId: string;
   name: string;
+  /** What kind of record, for filtering history (R-DEC-51). */
+  kind: RecordKind;
   event: string;
   amount: number | null;
   principalDelta: number | null;
@@ -165,6 +169,7 @@ export async function recordEvents(groupId: string, slotId?: string): Promise<Re
         at: s.submittedAt,
         round: s.round?.number ?? null,
         ...base(s.slotId, s.submittedAt),
+        kind: "payment" as const,
         event: s.type === "DEBT_PAYMENT" ? "Debt payment reported" : "Contribution reported",
         amount: Number(s.amount),
         principalDelta: null,
@@ -187,6 +192,7 @@ export async function recordEvents(groupId: string, slotId?: string): Promise<Re
       at: e.createdAt,
       round: e.round?.number ?? null,
       ...base(e.slotId, e.createdAt),
+      kind: "debt" as const,
       event: DEBT_EVENTS[e.kind],
       amount: null,
       principalDelta: Number(e.principalDelta),
@@ -201,6 +207,7 @@ export async function recordEvents(groupId: string, slotId?: string): Promise<Re
         at,
         round: p.round.number,
         ...base(p.round.recipientSlotId, at),
+        kind: "payout" as const,
         event: "Payout",
         amount: Number(p.net),
         principalDelta: null,
@@ -216,6 +223,7 @@ export async function recordEvents(groupId: string, slotId?: string): Promise<Re
       at: r.createdAt,
       round: r.dispute.submission.round?.number ?? null,
       ...base(r.slotId, r.createdAt),
+      kind: "refund" as const,
       event: "Refund owed by the organizer",
       amount: Number(r.amount),
       principalDelta: null,

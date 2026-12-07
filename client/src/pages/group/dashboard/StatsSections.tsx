@@ -105,15 +105,20 @@ export function YourTurn({ detail, stats }: { detail: GroupDetail; stats: GroupS
   );
 }
 
-/** §15.1 money overview for the organizer. Tiles with nothing in them are left out. */
-export function MoneyOverview({ stats }: { stats: GroupStats }) {
+/**
+ * §15.1 money overview, for every member (R-DEC-50). All six tiles always show, ₱0 included, so the
+ * grid stays even (3 × 2, or 2 × 3 on phones) and a ₱0 says nothing's owed.
+ */
+export function MoneyOverview({ stats, isOrganizer }: { stats: GroupStats; isOrganizer: boolean }) {
   const tiles = [
-    { label: "Collected", value: stats.money.collected, always: true },
-    { label: "Paid out", value: stats.money.paidOut, always: true },
-    { label: "Still to pay out", value: stats.money.toPayOut, always: true },
-    { label: "Shortfalls you covered", value: stats.money.coveredByOrganizer },
-    { label: "Owed to you", value: stats.money.owedToOrganizer },
-  ].filter((t) => t.always || t.value > 0);
+    { label: "Collected", value: stats.money.collected },
+    { label: "Paid out", value: stats.money.paidOut },
+    { label: "Still to pay out", value: stats.money.toPayOut },
+    { label: isOrganizer ? "Shortfalls you covered" : "Covered by the organizer", value: stats.money.coveredByOrganizer },
+    { label: isOrganizer ? "Owed to you" : "Owed to the organizer", value: stats.money.owedToOrganizer },
+    // R-DEC-49: refunds are recorded only (R-DEC-14), so every one stays owed.
+    { label: isOrganizer ? "Refunds you owe" : "Refunds owed by the organizer", value: stats.money.refunds },
+  ];
   return (
     <section aria-label="Money so far">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -247,13 +252,42 @@ const OUTCOMES = [
   { key: "NOT_YET", label: "Not yet", color: "bg-ink-200" },
 ] as const;
 
-const OUTCOME = Object.fromEntries(OUTCOMES.map((o) => [o.key, o])) as Record<RoundOutcome, (typeof OUTCOMES)[number]>;
+const OUTCOME = Object.fromEntries(OUTCOMES.map((o) => [o.key, o])) as Record<
+  RoundOutcome,
+  (typeof OUTCOMES)[number]
+>;
+
+/** The counts beside each name, in legend order. */
+const COUNTS = [
+  { key: "FULL", field: "onTime", words: "in full" },
+  { key: "PARTIAL", field: "partial", words: "partly" },
+  { key: "MISSED", field: "missed", words: "missed" },
+] as const;
+
+/** Past this many rounds, the number row shows only some numbers so they don't run together. */
+const ALL_ROUND_LABELS_UP_TO = 15;
+
+/**
+ * Which round numbers to print under the bars: all of them for a short cycle; otherwise the first, every
+ * fifth, the last and the open round, skipping any that would sit right next to one already shown.
+ */
+function roundLabels(rounds: number[], open?: number) {
+  if (rounds.length <= ALL_ROUND_LABELS_UP_TO) return new Set(rounds);
+  const shown = new Set(rounds.filter((n) => n === 1 || n % 5 === 0));
+  for (const n of [rounds.length, open]) {
+    if (n && !shown.has(n - 1) && !shown.has(n + 1)) shown.add(n);
+  }
+  return shown;
+}
 
 /**
  * Each member's rounds in order, one segment per round: paid in full, partly or missed once closed;
- * open and upcoming rounds in gray. Counts are always written out.
+ * open and upcoming rounds in gray, the open one outlined. Counts sit beside each name.
  */
 function Reliability({ stats }: { stats: GroupStats }) {
+  const rounds = stats.reliability[0]?.rounds.map((r) => r.round) ?? [];
+  const open = stats.openRound?.number;
+  const labels = roundLabels(rounds, open);
   return (
     <div className="rounded-3xl border border-ink-200 bg-white p-5">
       <p className="text-sm font-bold text-ink-900">Each member's rounds</p>
@@ -270,24 +304,43 @@ function Reliability({ stats }: { stats: GroupStats }) {
           <li key={m.slotId}>
             <div className="flex items-baseline justify-between gap-2 text-sm">
               <span className="truncate font-semibold text-ink-900">{m.name}</span>
-              <span className="shrink-0 text-xs text-ink-600 tabular-nums">
-                {m.onTime} in full
-                {m.partial > 0 && ` · ${m.partial} partly`}
-                {m.missed > 0 && ` · ${m.missed} missed`}
+              {/* Counts in the legend's colors, zeros left out; words on hover and for screen readers. */}
+              <span className="flex shrink-0 gap-2.5 text-xs text-ink-600 tabular-nums">
+                {COUNTS.map((c) =>
+                  m[c.field] > 0 ? (
+                    <span key={c.key} className="flex items-center gap-1" title={`${m[c.field]} ${c.words}`}>
+                      <span className={`h-2.5 w-2.5 rounded-sm ${OUTCOME[c.key].color}`} aria-hidden />
+                      {m[c.field]}
+                      <span className="sr-only"> {c.words}</span>
+                    </span>
+                  ) : null,
+                )}
               </span>
             </div>
             <div className="mt-1 flex h-2.5 gap-[2px] overflow-hidden rounded-full" aria-hidden>
               {m.rounds.map((r) => (
                 <span
                   key={r.round}
-                  className={`flex-1 ${OUTCOME[r.outcome].color}`}
-                  title={`Round ${r.round}: ${OUTCOME[r.outcome].label.toLowerCase()}`}
+                  className={`flex-1 ${OUTCOME[r.outcome].color} ${
+                    r.round === open ? "ring-2 ring-inset ring-ink-700" : ""
+                  }`}
+                  title={`Round ${r.round}: ${
+                    r.round === open ? "open" : OUTCOME[r.outcome].label.toLowerCase()
+                  }`}
                 />
               ))}
             </div>
           </li>
         ))}
       </ul>
+      {/* One row of round numbers under the last bar, lined up with every bar's segments. */}
+      <div className="mt-1 flex gap-[2px] text-xs tabular-nums text-ink-500" aria-hidden>
+        {rounds.map((n) => (
+          <span key={n} className={`flex-1 text-center ${n === open ? "font-bold text-ink-900" : ""}`}>
+            {labels.has(n) ? n : ""}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

@@ -21,7 +21,8 @@ import { sendManualReminder } from "../services/reminders.js";
 import { groupStats, homeDashboard, slotHistory } from "../services/dashboard.js";
 import { createProofUpload, PROOF_CONTENT_TYPES } from "../lib/storage.js";
 import { can } from "../domain/lifecycle.js";
-import { conflict, notFound as notFoundError } from "../lib/errors.js";
+import { badRequest, conflict, notFound as notFoundError } from "../lib/errors.js";
+import { manilaDayRange } from "../lib/dates.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -288,15 +289,21 @@ router.get("/:id/history", loadGroup, async (req, res, next) => {
   }
 });
 
-/** R-AUD-03: the audit log, for every member. `?before=<entry id>` for older; `?category=` to filter. */
+/**
+ * R-AUD-03: the audit log, for every member. `?before=<entry id>` for older; `?category=` to filter;
+ * `?on=YYYY-MM-DD` for one Manila day (R-DEC-51).
+ */
 router.get("/:id/activity", loadGroup, async (req, res, next) => {
   try {
     const categories = ["payments", "debts", "payouts", "disputes", "swaps", "members", "settings"];
     const category = typeof req.query.category === "string" && categories.includes(req.query.category) ? req.query.category : undefined;
+    const on = typeof req.query.on === "string" ? manilaDayRange(req.query.on) : undefined;
+    if (on === null) throw badRequest("Pick a valid date.");
     res.json(
       await activityLog(req.group!.id, {
         before: typeof req.query.before === "string" ? req.query.before : undefined,
         category: category as ActivityCategory | undefined,
+        on,
       }),
     );
   } catch (err) {
