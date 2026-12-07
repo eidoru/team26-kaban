@@ -9,8 +9,9 @@ import { PageLink } from "./GroupDetails";
 import { useGroupShell } from "./groupShell";
 
 /**
- * The paluwagan's numbers and downloads, off the main page so it stays about this round: the
- * organizer's money overview and round trends (§15.1), and the records everyone can download (§14).
+ * The paluwagan's numbers and downloads, off the main page so it stays about this round: the money
+ * overview and round trends (§15.1), shown to every member (R-DEC-06, R-DEC-50), and the records
+ * everyone can download (§14).
  */
 export function MoneyRecordsPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -23,7 +24,7 @@ export function MoneyRecordsPage() {
   const { data: stats } = useQuery({
     queryKey: [...groupKey(id), "stats"],
     queryFn: () => api.stats(id),
-    enabled: started && detail.viewer.isOrganizer,
+    enabled: started,
   });
 
   if (!started) return <Navigate to={`/groups/${id}`} replace />;
@@ -33,10 +34,10 @@ export function MoneyRecordsPage() {
     <div className="space-y-8">
       {/* The view navigation names this page; the title is for screen readers only. */}
       <h2 className="sr-only">Money &amp; records</h2>
-      {viewer.isOrganizer && stats && (
+      {stats && (
         <>
           {/* Once it's finished the Recap carries these totals, so they show only while it runs. */}
-          {group.state === "ACTIVE" && <MoneyOverview stats={stats} />}
+          {group.state === "ACTIVE" && <MoneyOverview stats={stats} isOrganizer={viewer.isOrganizer} />}
           <Trends stats={stats} />
         </>
       )}
