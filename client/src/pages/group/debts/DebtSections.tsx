@@ -25,7 +25,8 @@ const cell = (centavos: number) => (centavos === 0 ? "–" : formatPeso(centavos
  * every debt, R-DEC-06), a column per round with what that round's payout added (the shortfall
  * covered, R-DBT-01, and interest, R-DBT-02/03), what's been paid back (R-DBT-04/05, R-PAY-03),
  * and what's owed now, with totals underneath. The name column stays put while rounds scroll.
- * Then the refunds the organizer owes back (R-DSP-03, R-DEC-14).
+ * Then the organizer's side, for everyone (R-DEC-49): rounds they covered themselves and refunds they
+ * owe back (R-DSP-03, R-DEC-14).
  *
  * No buttons in the grid: the actions are in the bottom bar, where every page keeps its main one.
  * The organizer reviews debt payments that are waiting (R-SUB-03, oldest first per R-SUB-05) and
@@ -51,9 +52,9 @@ export function DebtsView({
     }))
     .filter((r) => r.owed > 0 || r.inReview.length > 0 || r.slot.debt.rounds.length > 0)
     .sort((a, b) => b.owed - a.owed || a.slot.name.localeCompare(b.slot.name, undefined, { sensitivity: "base" }));
-  const refunds = viewer.isOrganizer ? detail.disputes.filter((d) => d.refund) : [];
+  const { shortfalls, refunds } = detail.organizerOwes;
 
-  if (rows.length === 0 && refunds.length === 0) {
+  if (rows.length === 0 && shortfalls.length === 0 && refunds.length === 0) {
     return (
       <div className={`${ui.emptyState} flex flex-col items-center`}>
         <CircleCheck className="h-8 w-8 text-brand-600" aria-hidden />
@@ -82,25 +83,7 @@ export function DebtsView({
   return (
     <div className="space-y-4">
       {rows.length > 0 && <DebtGrid rows={rows} />}
-      {refunds.length > 0 && (
-        <ul aria-label="Refunds you owe" className="divide-y divide-ink-100 overflow-hidden rounded-3xl border border-ink-200 bg-white">
-          {refunds.map((d) => {
-            const slot = detail.slots.find((s) => s.id === d.slotId);
-            return (
-              <li key={d.id} className="flex min-h-16 items-center gap-3 px-4 py-3">
-                <Avatar name={slot?.name} size="md" placeholder={slot?.kind === "PLACEHOLDER"} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold text-ink-900">You owe {slot?.name} a refund</span>
-                  <span className="block text-xs text-ink-500">
-                    Round {d.round}: {formatPeso(d.previousAmount)} corrected to {formatPeso(d.proposedAmount)}
-                  </span>
-                </span>
-                <span className="shrink-0 text-sm font-bold tabular-nums text-ink-900">{formatPeso(d.refund!)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {(shortfalls.length > 0 || refunds.length > 0) && <OrganizerLedger detail={detail} />}
       {(waiting.length > 0 || recordable.length > 0 || mine) && (
         <ActionBar hint={hint}>
           {recordable.length > 0 && (
@@ -135,6 +118,62 @@ export function DebtsView({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * R-DEC-49: the organizer's side of the ledger, for every member (R-DEC-06). Rounds they didn't fully
+ * pay in, which they covered themselves and never owe (R-DEC-11), and the refunds they owe members
+ * from approved corrections (R-DSP-03, recorded only, R-DEC-14).
+ */
+function OrganizerLedger({ detail }: { detail: GroupDetail }) {
+  const { viewer, organizerOwes } = detail;
+  const who = viewer.isOrganizer ? "You" : detail.group.organizerName;
+  const owedTotal = organizerOwes.refunds.reduce((total, r) => total + r.amount, 0);
+  return (
+    <section aria-labelledby="organizer-owes-heading">
+      <h2 id="organizer-owes-heading" className={`${ui.sectionHeading} mb-3`}>
+        {viewer.isOrganizer ? "You, as organizer" : `${detail.group.organizerName}, the organizer`}
+      </h2>
+      <ul className="divide-y divide-ink-100 overflow-hidden rounded-3xl border border-ink-200 bg-white">
+        {organizerOwes.shortfalls.map((s) => (
+          <li key={`short-${s.round}`} className="flex min-h-16 items-center gap-3 px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-ink-900">Short in round {s.round}</span>
+              <span className="block text-xs text-ink-500">
+                {viewer.isOrganizer ? "You covered it yourself" : "Covered it themselves"}, so it isn&apos;t debt
+              </span>
+            </span>
+            <span className="shrink-0 text-sm font-bold tabular-nums text-ink-900">{formatPeso(s.amount)}</span>
+          </li>
+        ))}
+        {organizerOwes.refunds.map((r) => {
+          const slot = detail.slots.find((x) => x.id === r.slotId);
+          const to = slot?.isViewer ? "you" : (slot?.name ?? "a former member");
+          return (
+            <li key={r.id} className="flex min-h-16 items-center gap-3 px-4 py-3">
+              <Avatar name={slot?.name} size="md" placeholder={slot?.kind === "PLACEHOLDER"} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold text-ink-900">
+                  {who} {viewer.isOrganizer ? "owe" : "owes"} {to} a refund
+                </span>
+                <span className="block text-xs text-ink-500">
+                  {r.round != null && `Round ${r.round}: `}
+                  {formatPeso(r.previousAmount)} corrected to {formatPeso(r.proposedAmount)}
+                </span>
+              </span>
+              <span className="shrink-0 text-sm font-bold tabular-nums text-danger-700">{formatPeso(r.amount)}</span>
+            </li>
+          );
+        })}
+        {organizerOwes.refunds.length > 1 && (
+          <li className="flex items-center justify-between gap-3 bg-ink-50 px-4 py-3 text-sm font-bold text-ink-900">
+            <span>Refunds owed</span>
+            <span className="tabular-nums">{formatPeso(owedTotal)}</span>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }
 
