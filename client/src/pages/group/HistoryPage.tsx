@@ -1,11 +1,23 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { api, type HistoryEvent } from "../../api/client";
-import { formatDayHeading } from "../../lib/dates";
+import { formatDayHeading, todayInManila } from "../../lib/dates";
 import { groupKey } from "../../lib/groupQueries";
 import { formatPeso } from "../../lib/money";
 import { ui } from "../../lib/ui";
+import { LogFilters } from "./LogFilters";
+
+type Kind = HistoryEvent["kind"];
+
+const FILTERS: { value: Kind | ""; label: string }[] = [
+  { value: "", label: "Everything" },
+  { value: "payment", label: "Payments" },
+  { value: "debt", label: "Debt" },
+  { value: "payout", label: "Payouts" },
+  { value: "refund", label: "Refunds" },
+];
 
 function debtChange(e: HistoryEvent): string | null {
   if (e.principalDelta == null || e.interestDelta == null) return null;
@@ -17,13 +29,19 @@ function debtChange(e: HistoryEvent): string | null {
 /**
  * §15.3 "My history": everything recorded for the viewer's slot, newest first: reports and their
  * reviews, debt changes, payouts, refunds. Records from before a claim or a hand-over (R-WDR-12) are
- * labeled inherited.
+ * labeled inherited. Filtered by kind and by one Manila day (R-DEC-51), here in the browser: it's one
+ * slot's records, all loaded at once.
  */
 export function HistoryPage() {
   const { id = "" } = useParams<{ id: string }>();
   const { data, isPending } = useQuery({ queryKey: [...groupKey(id), "history"], queryFn: () => api.history(id) });
+  const [kind, setKind] = useState<Kind | "">("");
+  const [day, setDay] = useState("");
+  const shown = (data?.events ?? []).filter(
+    (e) => (!kind || e.kind === kind) && (!day || todayInManila(new Date(e.at)) === day),
+  );
   const days: { heading: string; items: HistoryEvent[] }[] = [];
-  for (const event of data?.events ?? []) {
+  for (const event of shown) {
     const heading = formatDayHeading(new Date(event.at));
     const last = days.at(-1);
     if (last?.heading === heading) last.items.push(event);
@@ -47,16 +65,20 @@ export function HistoryPage() {
           </p>
         )}
       </div>
+      {/* No filters until there's something to filter. */}
+      {(data?.events.length ?? 0) > 0 && <LogFilters options={FILTERS} kind={kind} onKind={setKind} day={day} onDay={setDay} />}
       {isPending ? (
         <div className={`${ui.skeleton} h-48`} aria-busy />
       ) : days.length === 0 ? (
-        <p className={ui.emptyState}>Nothing recorded yet.</p>
+        <p className={ui.emptyState}>
+          {(data?.events.length ?? 0) === 0 ? "Nothing recorded yet." : day ? "Nothing on this date." : "Nothing of this kind yet."}
+        </p>
       ) : (
-        days.map((day) => (
-          <section key={day.heading} aria-label={day.heading}>
-            <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">{day.heading}</h2>
+        days.map((group) => (
+          <section key={group.heading} aria-label={group.heading}>
+            <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">{group.heading}</h2>
             <ol className="divide-y divide-ink-100 overflow-hidden rounded-3xl border border-ink-200 bg-white">
-              {day.items.map((e, i) => (
+              {group.items.map((e, i) => (
                 <li key={`${e.at}-${i}`} className="px-4 py-3">
                   <div className="flex items-start justify-between gap-3">
                     <span className="min-w-0">

@@ -343,6 +343,8 @@ export interface HistoryEvent {
   round: number | null;
   slotId: string;
   name: string;
+  /** For filtering (R-DEC-51). */
+  kind: "payment" | "debt" | "payout" | "refund";
   event: string;
   amount: number | null;
   principalDelta: number | null;
@@ -855,10 +857,12 @@ export const api = {
   cancelSubmission: (id: string, submissionId: string) =>
     send<GroupDetail>("POST", `/groups/${id}/submissions/${submissionId}/cancel`),
   // --- Activity (§13) and reminders (§12).
-  activity: (id: string, options: { before?: string; category?: ActivityCategory } = {}) => {
+  /** `on` is a Manila calendar day, YYYY-MM-DD (R-DEC-51). */
+  activity: (id: string, options: { before?: string; category?: ActivityCategory; on?: string } = {}) => {
     const query = new URLSearchParams();
     if (options.before) query.set("before", options.before);
     if (options.category) query.set("category", options.category);
+    if (options.on) query.set("on", options.on);
     const qs = query.toString();
     return request<{ entries: ActivityEntry[]; hasMore: boolean }>(`/groups/${id}/activity${qs ? `?${qs}` : ""}`);
   },
