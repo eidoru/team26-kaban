@@ -253,7 +253,7 @@ const OUTCOME = Object.fromEntries(OUTCOMES.map((o) => [o.key, o])) as Record<Ro
 const ALL_ROUND_LABELS_UP_TO = 15;
 
 /**
- * Which round numbers to print over the bars: all of them for a short cycle; otherwise the first, every
+ * Which round numbers to print under the bars: all of them for a short cycle; otherwise the first, every
  * fifth, the last and the open round, skipping any that would sit right next to one already shown.
  */
 function roundLabels(rounds: number[], open?: number) {
@@ -284,15 +284,7 @@ function Reliability({ stats }: { stats: GroupStats }) {
           </li>
         ))}
       </ul>
-      {/* One row of round numbers, lined up with every bar's segments. */}
-      <div className="mt-3 flex gap-[2px] text-xs tabular-nums text-ink-500" aria-hidden>
-        {rounds.map((n) => (
-          <span key={n} className={`flex-1 text-center ${n === open ? "font-bold text-ink-900" : ""}`}>
-            {labels.has(n) ? n : ""}
-          </span>
-        ))}
-      </div>
-      <ul className="mt-1 space-y-3">
+      <ul className="mt-3 space-y-3">
         {stats.reliability.map((m) => (
           <li key={m.slotId}>
             <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -315,6 +307,14 @@ function Reliability({ stats }: { stats: GroupStats }) {
           </li>
         ))}
       </ul>
+      {/* One row of round numbers under the last bar, lined up with every bar's segments. */}
+      <div className="mt-1 flex gap-[2px] text-xs tabular-nums text-ink-500" aria-hidden>
+        {rounds.map((n) => (
+          <span key={n} className={`flex-1 text-center ${n === open ? "font-bold text-ink-900" : ""}`}>
+            {labels.has(n) ? n : ""}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
