@@ -220,11 +220,16 @@ export function describe(entry: {
  * The public audit log (R-AUD-03), newest first, `limit` at a time. `before` is the id of the last
  * entry already shown. Every entry carries its flags (R-AUD-04).
  */
-export async function activityLog(groupId: string, options: { before?: string; category?: ActivityCategory; limit?: number }) {
+export async function activityLog(
+  groupId: string,
+  options: { before?: string; category?: ActivityCategory; on?: { start: Date; end: Date }; limit?: number },
+) {
   const limit = Math.min(options.limit ?? 40, 100);
   const cursor = options.before ? await prisma.auditEntry.findFirst({ where: { id: options.before, groupId } }) : null;
   const filters: Prisma.AuditEntryWhereInput[] = [{ groupId }];
   if (options.category) filters.push({ OR: PREFIXES[options.category].map((p) => ({ action: { startsWith: p } })) });
+  // R-DEC-51: one Manila day.
+  if (options.on) filters.push({ createdAt: { gte: options.on.start, lt: options.on.end } });
   if (cursor) {
     filters.push({ OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] });
   }

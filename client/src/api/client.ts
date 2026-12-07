@@ -343,6 +343,8 @@ export interface HistoryEvent {
   round: number | null;
   slotId: string;
   name: string;
+  /** For filtering (R-DEC-51). */
+  kind: "payment" | "debt" | "payout" | "refund";
   event: string;
   amount: number | null;
   principalDelta: number | null;
@@ -401,6 +403,8 @@ export interface GroupDetail {
   submissions: SubmissionView[];
   /** Disputes the viewer may see, oldest first. */
   disputes: DisputeView[];
+  /** R-DEC-49: the organizer's side of the ledger, for every member. */
+  organizerOwes: OrganizerOwes;
   /** Turn swaps the viewer may see, newest first. */
   swaps: SwapView[];
   /** Leaving requests the viewer may see (§9.1), newest first: all for the organizer, their own otherwise. */
@@ -413,6 +417,23 @@ export interface GroupDetail {
   payouts: PayoutView[];
   /** LOBBY only. */
   launch: { blockers: string[]; earliestStartDate: string } | null;
+}
+
+/**
+ * R-DEC-49: rounds the organizer didn't fully pay in and covered themselves (never debt, R-DEC-11),
+ * and every refund they owe a member (R-DSP-03). Amounts are centavos.
+ */
+export interface OrganizerOwes {
+  shortfalls: { round: number; amount: number }[];
+  refunds: {
+    id: string;
+    slotId: string;
+    round: number | null;
+    previousAmount: number;
+    proposedAmount: number;
+    amount: number;
+    at: string;
+  }[];
 }
 
 export type PublicGroup = GroupSummary & { organizerName: string; organizerId: string; occupied: number };
@@ -836,10 +857,12 @@ export const api = {
   cancelSubmission: (id: string, submissionId: string) =>
     send<GroupDetail>("POST", `/groups/${id}/submissions/${submissionId}/cancel`),
   // --- Activity (§13) and reminders (§12).
-  activity: (id: string, options: { before?: string; category?: ActivityCategory } = {}) => {
+  /** `on` is a Manila calendar day, YYYY-MM-DD (R-DEC-51). */
+  activity: (id: string, options: { before?: string; category?: ActivityCategory; on?: string } = {}) => {
     const query = new URLSearchParams();
     if (options.before) query.set("before", options.before);
     if (options.category) query.set("category", options.category);
+    if (options.on) query.set("on", options.on);
     const qs = query.toString();
     return request<{ entries: ActivityEntry[]; hasMore: boolean }>(`/groups/${id}/activity${qs ? `?${qs}` : ""}`);
   },

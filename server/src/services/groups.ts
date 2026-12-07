@@ -185,6 +185,40 @@ export function publicSummary(group: Group & { organizer: { displayName: string 
 }
 
 /**
+ * R-DEC-49: the organizer's side of the shared ledger, for every member (R-DEC-06): the rounds the
+ * organizer didn't fully pay in and covered themselves (never debt, R-DEC-11), and every refund they
+ * owe a member from an approved correction (R-DSP-03). Amounts only: a problem report's reason and
+ * proof stay with its slot and the organizer (R-DEC-17).
+ */
+async function organizerOwesView(groupId: string) {
+  const [results, refunds] = await Promise.all([
+    prisma.roundSlotResult.findMany({
+      where: { round: { groupId }, slot: { isOrganizer: true }, coveredByOrganizer: { gt: 0 } },
+      select: { coveredByOrganizer: true, round: { select: { number: true } } },
+    }),
+    prisma.refund.findMany({
+      where: { groupId },
+      orderBy: { createdAt: "asc" },
+      include: { dispute: { include: { submission: { include: { round: { select: { number: true } } } } } } },
+    }),
+  ]);
+  return {
+    shortfalls: results
+      .map((r) => ({ round: r.round.number, amount: Number(r.coveredByOrganizer) }))
+      .sort((a, b) => a.round - b.round),
+    refunds: refunds.map((r) => ({
+      id: r.id,
+      slotId: r.slotId,
+      round: r.dispute.submission.round?.number ?? null,
+      previousAmount: Number(r.dispute.previousAmount),
+      proposedAmount: Number(r.dispute.proposedAmount),
+      amount: Number(r.amount),
+      at: r.createdAt.toISOString(),
+    })),
+  };
+}
+
+/**
  * Everything one paluwagan page needs, for this viewer. Links (invite, claim) and placeholder
  * contacts are organizer-only; everything else is visible to every member (R-DEC-06).
  */
@@ -287,6 +321,7 @@ export async function groupDetail(groupId: string, viewerUserId: string, appOrig
         });
   const payouts = await payoutsView(groupId, viewer.id, isOrganizer);
   const disputes = started ? await visibleDisputes(prisma, groupId, viewerScope) : [];
+  const organizerOwes = started ? await organizerOwesView(groupId) : { shortfalls: [], refunds: [] };
   const swaps = started ? await visibleSwaps(prisma, groupId, viewerScope) : [];
   const { withdrawals, leaving } =
     group.state === "LOBBY" || group.state === "CANCELLED"
@@ -312,6 +347,8 @@ export async function groupDetail(groupId: string, viewerUserId: string, appOrig
     submissions,
     /** Disputes the viewer may see (§6.2), oldest first, with any refund they created. */
     disputes,
+    /** R-DEC-49: what the organizer owes or didn't pay in, for every member to see. */
+    organizerOwes,
     /** Turn swaps the viewer may see (§9): all for the organizer, their own for a member. Newest first. */
     swaps,
     /** §9.1: leaving requests the viewer may see, newest first (all for the organizer, their own for a member). */

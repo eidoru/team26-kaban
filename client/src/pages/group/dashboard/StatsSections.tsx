@@ -105,15 +105,20 @@ export function YourTurn({ detail, stats }: { detail: GroupDetail; stats: GroupS
   );
 }
 
-/** §15.1 money overview for the organizer. Tiles with nothing in them are left out. */
-export function MoneyOverview({ stats }: { stats: GroupStats }) {
+/**
+ * §15.1 money overview, for every member (R-DEC-50). All six tiles always show, ₱0 included, so the
+ * grid stays even (3 × 2, or 2 × 3 on phones) and a ₱0 says nothing's owed.
+ */
+export function MoneyOverview({ stats, isOrganizer }: { stats: GroupStats; isOrganizer: boolean }) {
   const tiles = [
-    { label: "Collected", value: stats.money.collected, always: true },
-    { label: "Paid out", value: stats.money.paidOut, always: true },
-    { label: "Still to pay out", value: stats.money.toPayOut, always: true },
-    { label: "Shortfalls you covered", value: stats.money.coveredByOrganizer },
-    { label: "Owed to you", value: stats.money.owedToOrganizer },
-  ].filter((t) => t.always || t.value > 0);
+    { label: "Collected", value: stats.money.collected },
+    { label: "Paid out", value: stats.money.paidOut },
+    { label: "Still to pay out", value: stats.money.toPayOut },
+    { label: isOrganizer ? "Shortfalls you covered" : "Covered by the organizer", value: stats.money.coveredByOrganizer },
+    { label: isOrganizer ? "Owed to you" : "Owed to the organizer", value: stats.money.owedToOrganizer },
+    // R-DEC-49: refunds are recorded only (R-DEC-14), so every one stays owed.
+    { label: isOrganizer ? "Refunds you owe" : "Refunds owed by the organizer", value: stats.money.refunds },
+  ];
   return (
     <section aria-label="Money so far">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">

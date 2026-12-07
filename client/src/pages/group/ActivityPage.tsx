@@ -20,9 +20,10 @@ import { formatDayHeading } from "../../lib/dates";
 import { groupKey } from "../../lib/groupQueries";
 import { ui } from "../../lib/ui";
 import { useGroupShell } from "./groupShell";
+import { LogFilters } from "./LogFilters";
 
-const FILTERS: { value: ActivityCategory | null; label: string }[] = [
-  { value: null, label: "All activity" },
+const FILTERS: { value: ActivityCategory | ""; label: string }[] = [
+  { value: "", label: "All activity" },
   { value: "payments", label: "Payments" },
   { value: "payouts", label: "Payouts" },
   { value: "debts", label: "Debts" },
@@ -49,10 +50,13 @@ const ICONS: Record<ActivityCategory, { icon: LucideIcon; tone: string }> = {
 export function ActivityPage() {
   const { id = "" } = useParams<{ id: string }>();
   const { detail, navMode } = useGroupShell();
-  const [category, setCategory] = useState<ActivityCategory | null>(null);
+  const [category, setCategory] = useState<ActivityCategory | "">("");
+  // R-DEC-51: what happened on one Manila day, or "" for every day.
+  const [day, setDay] = useState("");
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } = useInfiniteQuery({
-    queryKey: [...groupKey(id), "activity", category],
-    queryFn: ({ pageParam }) => api.activity(id, { before: pageParam, category: category ?? undefined }),
+    queryKey: [...groupKey(id), "activity", category, day],
+    queryFn: ({ pageParam }) =>
+      api.activity(id, { before: pageParam, category: category || undefined, on: day || undefined }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => (last.hasMore ? last.entries.at(-1)?.id : undefined),
   });
@@ -86,21 +90,8 @@ export function ActivityPage() {
         </div>
       )}
 
-      {/* One quiet control instead of a row of pills: the filter is occasional, the log is the content. */}
-      <label className="flex items-center justify-end gap-2 text-sm font-semibold text-ink-600">
-        Show
-        <select
-          value={category ?? ""}
-          onChange={(e) => setCategory((e.target.value || null) as ActivityCategory | null)}
-          className="min-h-10 rounded-full border-2 border-ink-200 bg-white pl-4 pr-9 text-sm font-bold text-ink-900 hover:border-brand-200 focus:border-brand-500 focus:outline-none"
-        >
-          {FILTERS.map((f) => (
-            <option key={f.label} value={f.value ?? ""}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {/* Quiet controls instead of a row of pills: filters are occasional, the log is the content. */}
+      <LogFilters options={FILTERS} kind={category} onKind={setCategory} day={day} onDay={setDay} />
 
       {isPending ? (
         <div className="space-y-3" aria-busy>
@@ -109,13 +100,13 @@ export function ActivityPage() {
           ))}
         </div>
       ) : entries.length === 0 ? (
-        <p className={ui.emptyState}>Nothing here yet.</p>
+        <p className={ui.emptyState}>{day ? "Nothing happened on this date." : "Nothing here yet."}</p>
       ) : (
-        days.map((day) => (
-          <section key={day.heading} aria-label={day.heading}>
-            <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">{day.heading}</h2>
+        days.map((group) => (
+          <section key={group.heading} aria-label={group.heading}>
+            <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">{group.heading}</h2>
             <ol className="divide-y divide-ink-100 overflow-hidden rounded-3xl border border-ink-200 bg-white">
-              {day.items.map((entry) => (
+              {group.items.map((entry) => (
                 <ActivityRow key={entry.id} entry={entry} />
               ))}
             </ol>
