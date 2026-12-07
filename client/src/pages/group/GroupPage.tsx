@@ -64,6 +64,7 @@ import { DisputeSheet } from "./active/DisputeSheet";
 import { SwapSheet, SwapsList } from "./swaps/SwapSections";
 import { Recap } from "./records/RecordsSections";
 import { MyStanding, YourTurn } from "./dashboard/StatsSections";
+import { RoundCalendar } from "./dashboard/RoundCalendar";
 import { swapToActOn } from "./swaps/swaps";
 import { ReviewSheet } from "./active/ReviewSheet";
 import { WithdrawalReviewSheet } from "./leave/WithdrawalReviewSheet";
@@ -855,6 +856,8 @@ function GroupView({ detail, navMode, view }: { detail: GroupDetail; navMode: bo
             {(group.state === "COMPLETED" || group.state === "COMPLETED_WITH_OUTSTANDING_DEBT") && <Recap detail={detail} />}
           </div>
           <div className="mt-8 min-w-0 space-y-8 lg:mt-0">
+            {/* The schedule by date: beside the round on wide screens, after what to do on phones. */}
+            {started && <RoundCalendar detail={detail} onOpenPayout={setPayoutRound} />}
             <aside aria-label="Details">
               <GroupDetails detail={detail} links={false} heading={false} />
             </aside>
