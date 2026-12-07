@@ -1,3 +1,4 @@
+import type { GroupState } from "@prisma/client";
 import { REMINDER_DAYS_BEFORE } from "../domain/constants.js";
 import { roundHealth, roundOutcome } from "../domain/health.js";
 import { outstanding } from "../domain/debt.js";
@@ -179,6 +180,28 @@ export async function slotHistory(groupId: string, viewerUserId: string, slotId?
   };
 }
 
+type HomeRank = { state: GroupState; owed: number; createdAt: Date };
+
+/** Where a paluwagan sits on home: running ones first, then those not yet started, then finished ones. */
+const HOME_RANK: Record<GroupState, number> = {
+  ACTIVE: 0,
+  LAUNCHED: 1,
+  LOBBY: 2,
+  COMPLETED_WITH_OUTSTANDING_DEBT: 3,
+  COMPLETED: 4,
+  CANCELLED: 5,
+};
+
+/**
+ * R-DEC-52: home lists in-progress paluwagans above finished ones; a finished one where the viewer still owes
+ * comes before settled ones. Newest first within each.
+ */
+export function compareHomeGroups(a: HomeRank, b: HomeRank) {
+  const rank = (g: HomeRank) =>
+    g.state === "COMPLETED_WITH_OUTSTANDING_DEBT" && g.owed <= 0 ? HOME_RANK.COMPLETED : HOME_RANK[g.state];
+  return rank(a) - rank(b) || b.createdAt.getTime() - a.createdAt.getTime();
+}
+
 /** §15.2: the member's home across every paluwagan: what's due soon, what's waiting on them, each group's standing. */
 export async function homeDashboard(userId: string) {
   const mySlots = await prisma.slot.findMany({
@@ -195,6 +218,7 @@ export async function homeDashboard(userId: string) {
   });
 
   const groups = [];
+  const ranks = new Map<string, HomeRank>();
   const due = [];
 
   for (const slot of mySlots) {
@@ -253,6 +277,7 @@ export async function homeDashboard(userId: string) {
       }
     }
 
+    ranks.set(group.id, { state: group.state, owed, createdAt: group.createdAt });
     groups.push({
       id: group.id,
       name: group.name,
@@ -280,6 +305,7 @@ export async function homeDashboard(userId: string) {
     }
   }
 
+  groups.sort((a, b) => compareHomeGroups(ranks.get(a.id)!, ranks.get(b.id)!));
   // Contributions by due date first, then debts.
   due.sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
   return { groups, due };
