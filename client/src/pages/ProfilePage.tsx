@@ -6,6 +6,7 @@ import { useAuth } from "../context/useAuth";
 import { Avatar } from "../components/Avatar";
 import { ProfileRatings } from "../components/StarRating";
 import { ToggleSwitch } from "../components/ToggleSwitch";
+import { formatMemberSince } from "../lib/dates";
 import { demoToolsAvailable, useDemoToolsSetting } from "../lib/devTools";
 import { ui } from "../lib/ui";
 import { LIMITS, isValidEmail } from "../lib/validation";
@@ -233,6 +234,10 @@ export function ProfilePage() {
             <Avatar name={user?.displayName} size="lg" className="ring-4 ring-white/30" />
             <div className="min-w-0">
               <p className="font-heading truncate text-2xl font-bold">{user?.displayName}</p>
+              {/* Same line as the public profile (R-DEC-43), so the header reads the same on both. */}
+              {publicProfile && (
+                <p className="text-sm text-brand-100">On Kaban since {formatMemberSince(publicProfile.memberSince)}</p>
+              )}
             </div>
           </div>
         </div>

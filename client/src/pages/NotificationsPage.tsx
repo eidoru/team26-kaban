@@ -48,11 +48,12 @@ export function NotificationsPage() {
   }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-end gap-4">
-        {/* No count under the title: the nav badge has it, and unread alerts are bold in the list. */}
-        <h1 className="sr-only">Alerts</h1>
-        {(data?.unreadCount ?? 0) > 0 && (
+    // Content starts right under the header, like Home's empty state; the gap only separates blocks.
+    <div className="space-y-8">
+      {/* No count under the title: the nav badge has it, and unread alerts are bold in the list. */}
+      <h1 className="sr-only">Alerts</h1>
+      {(data?.unreadCount ?? 0) > 0 && (
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={() => void markAllRead.mutateAsync()}
@@ -61,20 +62,20 @@ export function NotificationsPage() {
           >
             Mark all read
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {isLoading && (
-        <div className="mt-8 space-y-3" aria-hidden>
+        <div className="space-y-3" aria-hidden>
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className={`${ui.skeleton} h-20`} />
           ))}
         </div>
       )}
-      {error && <p className={`mt-8 ${ui.error}`}>Failed to load notifications.</p>}
+      {error && <p className={ui.error}>Failed to load notifications.</p>}
 
       {!isLoading && !error && notifications.length === 0 && (
-        <div className={`mt-10 ${ui.emptyState} flex flex-col items-center`}>
+        <div className={`${ui.emptyState} flex flex-col items-center`}>
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-ink-500" aria-hidden>
             <BellOff className="h-7 w-7" />
           </span>
@@ -83,7 +84,7 @@ export function NotificationsPage() {
       )}
 
       {days.length > 0 && (
-        <div className="mt-8 space-y-6">
+        <div className="space-y-6">
           {days.map((day) => (
             <section key={day.key}>
               <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-500">{day.label}</h2>
