@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { UserPlus, UserRound } from "lucide-react";
 import type { GroupDetail, SlotView } from "../../api/client";
@@ -56,6 +56,11 @@ export function PlaceholderSheet({
   const [contact, setContact] = useState("");
   // The name just added, shown instead of closing on the spot.
   const [added, setAdded] = useState<string | null>(null);
+  // The form's height when it was sent: the done screen keeps it, so "Add another" lands right where
+  // "Add placeholder" was, both in the footer.
+  const [formHeight, setFormHeight] = useState<number | undefined>();
+  const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const close = () => {
     setAdded(null);
     onClose();
@@ -66,6 +71,7 @@ export function PlaceholderSheet({
   async function add() {
     if (nameError || contactError) return;
     if (await onAddPlaceholder({ name: name.trim(), contact: contact.trim() || undefined })) {
+      setFormHeight(formRef.current?.offsetHeight);
       setAdded(name.trim());
       setName("");
       setContact("");
@@ -77,6 +83,7 @@ export function PlaceholderSheet({
       <SheetDone
         title={`Added ${added}`}
         onClose={close}
+        bodyHeight={formHeight}
         another={full ? undefined : { label: "Add another", onClick: () => setAdded(null) }}
       >
         You record their payments until they claim the slot.
@@ -84,25 +91,37 @@ export function PlaceholderSheet({
     );
   }
   return (
-    <Sheet open={open} onClose={close} title="Add a placeholder">
+    <Sheet
+      open={open}
+      onClose={close}
+      title="Add a placeholder"
+      footer={
+        <button
+          type="submit"
+          form={formId}
+          disabled={!!nameError || !!contactError || pending === "placeholder"}
+          className={`${ui.btnPrimaryFull} min-h-11`}
+        >
+          <UserPlus className="h-4 w-4" aria-hidden />
+          {pending === "placeholder" ? "Adding…" : "Add placeholder"}
+        </button>
+      }
+    >
       <form
+        id={formId}
+        ref={formRef}
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           void add();
         }}
       >
-        <p className="text-sm text-ink-500">For someone without an account.</p>
         <Field label="Name" error={nameError} hasValue={name !== ""}>
           {(props) => <input {...props} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />}
         </Field>
-        <Field label="Contact (optional)" error={contactError} hasValue={contact !== ""} helper="Phone or Messenger.">
+        <Field label="Contact (optional)" error={contactError} hasValue={contact !== ""}>
           {(props) => <input {...props} value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="off" />}
         </Field>
-        <button type="submit" disabled={!!nameError || !!contactError || pending === "placeholder"} className={ui.btnPrimaryFull}>
-          <UserPlus className="h-4 w-4" aria-hidden />
-          {pending === "placeholder" ? "Adding…" : "Add placeholder"}
-        </button>
       </form>
     </Sheet>
   );
